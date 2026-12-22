@@ -77,7 +77,12 @@ existing ADS-B traffic feature **with zero behavior change**:
   which renders `EmptyView`) and **`registerSettingsRow`** ("ADS-B").
 - `settingsContent()` returns the existing `ADSBTrafficView()` verbatim.
 - `deactivate()` flips `ADSBTrafficService.shared.settings.isEnabled = false`,
-  reusing the service's existing `didSet → stopTracking()`.
+  reusing the service's existing `didSet → stopTracking()`, and remembers the
+  prior value so re-enabling the plugin in the same session restores it.
+- `activate()` at launch leaves the saved `isEnabled` alone. Aircraft are
+  **off for a new install** and stay however the user last left them, across
+  relaunches and app updates; the plugin itself stays enabled so the ADS-B
+  button and tool are there to switch aircraft on.
 
 > **Why the aircraft rendering path is untouched.** ADS-B does not draw through
 > a SwiftUI overlay, aircraft flow as a `[Aircraft]` data array straight into

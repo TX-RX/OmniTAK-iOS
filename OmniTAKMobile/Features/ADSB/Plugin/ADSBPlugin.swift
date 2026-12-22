@@ -27,9 +27,9 @@ final class ADSBPlugin: OmniTAKPlugin {
     // Symmetric-toggle state. When deactivate() turns the overlay off it
     // stashes the prior `isEnabled` so activate() can restore the exact state
     // the user left it in — disable-then-reenable must be a no-op for the
-    // overlay's visibility. `nil` means "never stashed" (first activation),
-    // which restores to the default-ON state matching the plugin's
-    // default-enabled posture and ADSBTrafficSettings.isEnabled = true.
+    // overlay's visibility. `nil` means "never stashed": that is every app
+    // launch (this lives in memory only), and then activate() leaves the
+    // saved `ADSBTrafficSettings.isEnabled` exactly as the user left it.
     private var stashedOverlayEnabled: Bool?
 
     func activate(host: PluginHost) {
@@ -45,16 +45,18 @@ final class ADSBPlugin: OmniTAKPlugin {
         host.registerSettingsRow(label: "ADS-B", icon: "airplane.circle.fill")
 
         // Restore the overlay to the state it was in BEFORE the plugin was
-        // disabled. We deliberately do NOT force isEnabled = true: a user who
-        // intentionally hid aircraft via the inner "Show aircraft on map"
-        // toggle (while leaving the plugin enabled) must not have that choice
-        // clobbered here or on every launch. First activation (nil stash)
-        // defaults ON to match the plugin's default-enabled state.
-        let restore = stashedOverlayEnabled ?? true
-        if ADSBTrafficService.shared.settings.isEnabled != restore {
-            var settings = ADSBTrafficService.shared.settings
-            settings.isEnabled = restore
-            ADSBTrafficService.shared.settings = settings
+        // disabled in this session. With nothing stashed (every launch, since
+        // the stash is in memory) we change nothing: the saved
+        // `ADSBTrafficSettings.isEnabled` is the user's choice and must survive
+        // relaunches and app updates. Forcing it ON here is what turned ADS-B
+        // back on at every launch.
+        if let restore = stashedOverlayEnabled {
+            stashedOverlayEnabled = nil
+            if ADSBTrafficService.shared.settings.isEnabled != restore {
+                var settings = ADSBTrafficService.shared.settings
+                settings.isEnabled = restore
+                ADSBTrafficService.shared.settings = settings
+            }
         }
     }
 
