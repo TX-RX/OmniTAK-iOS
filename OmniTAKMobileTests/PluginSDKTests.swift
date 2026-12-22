@@ -303,6 +303,50 @@ final class PluginSDKTests: XCTestCase {
         }
     }
 
+    /// Runs `body` with the X Voice plugin switched on or off, then puts the
+    /// stored flag back exactly as it was, including "never set" (reads as off).
+    private func withVoicePlugin(enabled: Bool, _ body: () throws -> Void) rethrows {
+        let id = "com.atakmap.android.xv.plugin"
+        let key = "plugin_enabled_" + id
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer {
+            if let saved {
+                UserDefaults.standard.set(saved, forKey: key)
+            } else {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+            PluginSettingsManager.shared.objectWillChange.send()
+        }
+        PluginSettingsManager.shared.setRegisteredPlugin(id, enabled: enabled)
+        try body()
+    }
+
+    /// X Voice is off by default. The Add Shortcut palette still lists it
+    /// (grayed out, with a hint to turn it on in Settings > Plugins) instead of
+    /// hiding it, but it can't be added until the plugin is on.
+    func testTheAddShortcutPaletteListsXVoiceGrayedOutWhileThePluginIsOff() throws {
+        let store = ToolbarConfigStore.shared
+        let voice = try XCTUnwrap(BarItem.toolShortcuts.first { $0.id == "cmd.voice" })
+        try XCTSkipIf(store.itemIDs.contains(voice.id), "X Voice is already in the bar")
+        try XCTSkipIf(store.isFull, "the bar is full")
+        let before = store.itemIDs
+
+        withVoicePlugin(enabled: false) {
+            XCTAssertTrue(store.listed(BarItem.toolShortcuts).contains { $0.id == voice.id },
+                          "a switched-off X Voice is still listed")
+            XCTAssertTrue(store.isOffInPlugins(voice), "and shown as off")
+            XCTAssertFalse(store.addable(BarItem.toolShortcuts).contains { $0.id == voice.id },
+                           "but it is not offered for adding")
+            store.add(voice.id)
+            XCTAssertEqual(store.itemIDs, before, "add() refuses a switched-off shortcut")
+        }
+        withVoicePlugin(enabled: true) {
+            XCTAssertFalse(store.isOffInPlugins(voice))
+            XCTAssertTrue(store.addable(BarItem.toolShortcuts).contains { $0.id == voice.id },
+                          "an enabled X Voice can be added")
+        }
+    }
+
     // MARK: - Plugins without settingsContent return nil by default
 
     func testDefaultSettingsContentIsNil() {
