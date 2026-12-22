@@ -684,6 +684,9 @@ class ADSBTrafficService: ObservableObject {
                     }
                 },
                 receiveValue: { [weak self] aircraft in
+                    // A reply that lands after ADS-B was switched off must not
+                    // put aircraft back (stopTracking() already cleared them).
+                    guard self?.settings.isEnabled == true else { return }
                     self?.aircraft = aircraft
                     self?.lastUpdate = Date()
                     self?.error = nil

@@ -275,10 +275,10 @@ enum OpenSkyState: Codable {
 // MARK: - Traffic Settings
 
 struct ADSBTrafficSettings: Codable {
-    // Default ON: new users land on the 3D globe with live aircraft already
-    // flying. They can turn it off from the ADSB tool if they want a quieter
-    // view. Free-tier OpenSky needs no API key.
-    var isEnabled: Bool = true
+    // Default OFF: ADS-B is opt-in. Nothing is fetched until the user turns
+    // aircraft on (the ADS-B button in the map's DATA FEEDS, or the toggle in
+    // the ADS-B screen), and that choice is saved and kept across launches.
+    var isEnabled: Bool = false
     var radiusNM: Double = 50  // Nautical miles
     var useCurrentLocation: Bool = true
     var customZipCode: String = ""
@@ -354,5 +354,34 @@ struct ADSBTrafficSettings: Codable {
         case .custom:
             return "Unlimited"
         }
+    }
+}
+
+// Saved settings must outlive app updates. The synthesized decoder throws when
+// any key is missing or an enum value is unknown, and loadSettings() then falls
+// back to ADSBTrafficSettings() — silently dropping the user's on/off choice,
+// provider and API keys the first time a build adds a field. Decode each key on
+// its own and keep the default only for the ones that are missing or unreadable.
+extension ADSBTrafficSettings {
+    init(from decoder: Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T {
+            (try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback
+        }
+        isEnabled = value(.isEnabled, isEnabled)
+        radiusNM = value(.radiusNM, radiusNM)
+        useCurrentLocation = value(.useCurrentLocation, useCurrentLocation)
+        customZipCode = value(.customZipCode, customZipCode)
+        customLatitude = value(.customLatitude, customLatitude)
+        customLongitude = value(.customLongitude, customLongitude)
+        refreshIntervalSeconds = value(.refreshIntervalSeconds, refreshIntervalSeconds)
+        showOnGround = value(.showOnGround, showOnGround)
+        minAltitudeFeet = value(.minAltitudeFeet, minAltitudeFeet)
+        maxAltitudeFeet = value(.maxAltitudeFeet, maxAltitudeFeet)
+        providers = value(.providers, providers)
+        activeProvider = value(.activeProvider, activeProvider)
+        apiUsername = value(.apiUsername, apiUsername)
+        apiPassword = value(.apiPassword, apiPassword)
     }
 }

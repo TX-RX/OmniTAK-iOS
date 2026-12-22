@@ -386,22 +386,53 @@ final class PluginSDKTests: XCTestCase {
         AppPluginHost.shared.removeHooks(for: plugin.pluginId)
     }
 
-    /// First-ever activation (no prior deactivate, nothing stashed) defaults
-    /// the overlay ON, matching the plugin's default-enabled posture so a
-    /// first-time user sees aircraft.
-    func testADSBFirstActivationDefaultsOverlayOn() {
+    /// Activation with nothing stashed is what happens at every app launch
+    /// (PluginRegistry.activateEnabled). It must leave the saved overlay
+    /// choice alone: a user who switched ADS-B off keeps it off after a
+    /// relaunch or an app update, and one who switched it on keeps it on.
+    func testADSBLaunchActivationKeepsTheSavedOverlayChoice() {
         let originalEnabled = ADSBTrafficService.shared.settings.isEnabled
         defer { setADSBOverlay(enabled: originalEnabled) }
 
-        // Start from OFF and activate a fresh plugin that has never stashed a
-        // value — the nil-stash branch should restore to the default-ON state.
-        setADSBOverlay(enabled: false)
-        let plugin = ADSBPlugin()
+        for saved in [false, true] {
+            setADSBOverlay(enabled: saved)
+            let plugin = ADSBPlugin()   // fresh, like a new launch: nothing stashed
 
-        plugin.activate(host: AppPluginHost.shared)
-        XCTAssertTrue(ADSBTrafficService.shared.settings.isEnabled,
-                      "first activation with no stash should default the overlay ON")
+            plugin.activate(host: AppPluginHost.shared)
+            XCTAssertEqual(ADSBTrafficService.shared.settings.isEnabled, saved,
+                           "launch activation must not change the saved ADS-B on/off choice")
 
-        AppPluginHost.shared.removeHooks(for: plugin.pluginId)
+            AppPluginHost.shared.removeHooks(for: plugin.pluginId)
+        }
+    }
+
+    // MARK: - ADS-B is opt-in and its saved settings survive app updates
+
+    func testADSBOverlayIsOffForANewInstall() {
+        XCTAssertFalse(ADSBTrafficSettings().isEnabled,
+                       "nothing should be fetched until the user turns ADS-B on")
+    }
+
+    /// Settings saved by an older build (a key missing) or naming a provider
+    /// this build doesn't know must still load, keeping the user's choice,
+    /// instead of failing to decode and falling back to the defaults.
+    func testADSBSettingsSavedByAnotherBuildKeepTheUsersChoice() throws {
+        let missingKey = #"{"isEnabled":true,"radiusNM":25}"#
+        let old = try JSONDecoder().decode(ADSBTrafficSettings.self, from: Data(missingKey.utf8))
+        XCTAssertTrue(old.isEnabled)
+        XCTAssertEqual(old.radiusNM, 25)
+        XCTAssertEqual(old.refreshIntervalSeconds, ADSBTrafficSettings().refreshIntervalSeconds)
+
+        var saved = ADSBTrafficSettings()
+        saved.isEnabled = true
+        saved.radiusNM = 80
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(saved)) as? [String: Any])
+        json["activeProvider"] = "someFutureProvider"
+        let decoded = try JSONDecoder().decode(
+            ADSBTrafficSettings.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertTrue(decoded.isEnabled, "an unknown provider must not reset the on/off choice")
+        XCTAssertEqual(decoded.radiusNM, 80)
+        XCTAssertEqual(decoded.activeProvider, ADSBTrafficSettings().activeProvider)
     }
 }
