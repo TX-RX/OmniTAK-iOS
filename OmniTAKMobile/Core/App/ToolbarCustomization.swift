@@ -240,6 +240,21 @@ final class ToolbarConfigStore: ObservableObject {
             .filter(isItemEnabled)
     }
 
+    /// The entries of `group` the add palette lists: everything not already in
+    /// the bar, in catalog order. A shortcut whose plugin is switched off stays
+    /// in the list, grayed out with a hint (see `isOffInPlugins`), so the
+    /// operator can see it exists and where to turn it on. It is still not in
+    /// `addable` and `add(_:)` refuses it.
+    func listed(_ group: [BarItem]) -> [BarItem] {
+        group.filter { !itemIDs.contains($0.id) }
+    }
+
+    /// True when the shortcut's backing plugin or feature is switched off in
+    /// Settings → Plugins (e.g. X Voice, which is off by default).
+    func isOffInPlugins(_ item: BarItem) -> Bool {
+        !isItemEnabled(item)
+    }
+
     /// Counts hidden (plugin-disabled) shortcuts too, on purpose: they keep
     /// their slot, so re-enabling the plugin can't push the bar past `maxItems`.
     var isFull: Bool { itemIDs.count >= ToolbarConfigStore.maxItems }
@@ -257,7 +272,8 @@ final class ToolbarConfigStore: ObservableObject {
     }
 
     func add(_ id: String) {
-        guard !isFull, !itemIDs.contains(id), BarItem.item(for: id) != nil else { return }
+        guard !isFull, !itemIDs.contains(id), let item = BarItem.item(for: id),
+              isItemEnabled(item) else { return }
         itemIDs.append(id)
         persist()
     }
